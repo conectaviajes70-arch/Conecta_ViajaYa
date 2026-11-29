@@ -2678,7 +2678,93 @@ window.addEventListener("conecta-live-listo", (e) => conectaAplicarDatosLIVE(e.d
 })();
 </script>
 <!-- ===== FIN PINTAR TEXTOS ===== -->
+
+
+
+<!-- ===== CONECTA REGISTRO PASAJEROS - SOLO AGREGA, NO TOCA DISENO NI CAMPOS ===== -->
+<script>
+async function conectaCrearUsuario(datos) {
+  const url = window.CONECTA_API_URL;
+  if (!url || url.includes("PEGA_AQUI")) { console.log("Conecta: falta URL, no se mando registro al Sheet"); return { ok:false, error:"falta URL" }; }
+  try {
+    const res = await fetch(url, { method: "POST", body: JSON.stringify({ action: "crearUsuario", data: datos }) });
+    const json = await res.json();
+    console.log("Conecta registro pasajero:", json);
+    return json;
+  } catch(e) { console.log("Registro pasajero fallo:", e); return { ok:false, error:String(e) }; }
+}
+function conectaMostrarBienvenida(nombre) {
+  let box = document.getElementById("conecta-bienvenida");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "conecta-bienvenida";
+    box.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui";
+    box.innerHTML = '<div style="background:#0f0f12;color:#fff;border-radius:24px;padding:28px 22px;max-width:380px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6)"><div style="font-size:48px">🎉</div><div id="conecta-bienvenida-nombre" style="font-size:22px;font-weight:800;margin:10px 0 6px"></div><div style="font-size:14px;opacity:.85;line-height:1.5">Ya quedaste registrado.<br>Ya puedes pedir viaje.</div><button id="conecta-bienvenida-btn" style="margin-top:18px;width:100%;background:#e11d48;color:#fff;border:none;padding:14px;border-radius:999px;font-size:15px;font-weight:800">Pedir viaje 🚕</button><button id="conecta-bienvenida-cerrar" style="margin-top:8px;width:100%;background:transparent;color:#aaa;border:1px solid #333;padding:10px;border-radius:999px;font-size:13px">Cerrar</button></div>';
+    document.body.appendChild(box);
+    document.getElementById("conecta-bienvenida-btn").onclick = () => { box.remove(); };
+    document.getElementById("conecta-bienvenida-cerrar").onclick = () => { box.remove(); };
+  }
+  const n = document.getElementById("conecta-bienvenida-nombre");
+  if (n) n.textContent = "¡Bienvenido, " + (nombre || "banda") + "!";
+  box.style.display = "flex";
+}
+// Captura automatica del registro que YA existe en la app, sin cambiar sus campos
+// OJO: NO mandamos correo porque tu pestaña Usuarios NO tiene columna correo. Solo mandamos tus 7 columnas exactas.
+// Cuando el usuario le da a Crear cuenta / Registrar / Continuar, leemos los inputs que ya llenó y lo mandamos al Sheet
+(function(){
+  let yaMando = false;
+  document.addEventListener("click", async function(e){
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const txt = (btn.textContent || "").toLowerCase();
+    const esRegistro = txt.includes("crear cuenta") || txt.includes("registrar") || txt.includes("crear mi cuenta") || txt.includes("registrarme") || txt.includes("continuar");
+    if (!esRegistro) return;
+    // Evitar mandar 2 veces el mismo registro
+    if (yaMando) return;
+    // Leer los inputs que ya estan en pantalla, tal como los pide la app actualmente
+    const inputs = Array.from(document.querySelectorAll("input"));
+    const porTipo = {};
+    inputs.forEach(inp => {
+      const ph = (inp.placeholder || "").toLowerCase();
+      const nm = (inp.name || "").toLowerCase();
+      const tp = (inp.type || "").toLowerCase();
+      const val = (inp.value || "").trim();
+      if (!val) return;
+      if (ph.includes("nombre") || nm.includes("nombre") || ph.includes("cómo te llamas") || ph.includes("como te llamas")) porTipo.nombre = val;
+      else if (ph.includes("tel") || nm.includes("tel") || ph.includes("celular") || ph.includes("whatsapp") || tp === "tel") porTipo.telefono = val;
+      else if (ph.includes("correo") || ph.includes("email") || nm.includes("correo") || nm.includes("email") || tp === "email") porTipo.correo = val;
+      else if (ph.includes("contrase") || nm.includes("password") || tp === "password") porTipo.password = val;
+    });
+    // Si no hay nombre ni telefono, no es un registro completo, no mandamos nada
+    if (!porTipo.nombre && !porTipo.telefono) return;
+    yaMando = true;
+    setTimeout(()=>{ yaMando = false; }, 5000);
+    const datos = {
+      // Columnas EXACTAS de tu pestaña Usuarios, en tu orden:
+      // id | nombre | teléfono | rol | pasword_pin | fecha_registro | activo
+      id: "U-" + Date.now(),
+      nombre: porTipo.nombre || "",
+      "teléfono": porTipo.telefono || "",
+      rol: "pasajero",
+      pasword_pin: porTipo.password || porTipo.pin || "",
+      fecha_registro: new Date().toLocaleString("es-MX"),
+      activo: "SI"
+    };
+    const r = await conectaCrearUsuario(datos);
+    if (r && r.ok) {
+      conectaMostrarBienvenida(datos.nombre);
+    } else {
+      // Si fallo el Sheet, NO bloqueamos al usuario: la app sigue como antes, solo avisamos en consola
+      console.log("No se pudo guardar en Sheet, pero el usuario sigue en la app");
+    }
+  }, true);
+})();
+// Para probar desde consola con TUS columnas: conectaCrearUsuario({id:"U-1", nombre:"Prueba", "teléfono":"5512345678", rol:"pasajero", pasword_pin:"1234", fecha_registro:new Date().toLocaleString("es-MX"), activo:"SI"})
+</script>
+<!-- ===== FIN REGISTRO PASAJEROS ===== -->
 </body>
+
+
 
 
 
