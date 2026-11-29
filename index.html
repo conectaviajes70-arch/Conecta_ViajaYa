@@ -2593,7 +2593,7 @@ function conectaAplicarDatosLIVE(data) {
     // Solo pinta los que tienen activo = SI
     if (Array.isArray(data.textos)) {
       data.textos.forEach(row => {
-        if (String(row.activo).toUpperCase() !== "SI") return;
+        if (!(String(row.activo||"").trim().toUpperCase()==="SI" || String(row.activo||"").trim().toUpperCase()==="SÍ" || String(row.activo||"").trim().toUpperCase()==="TRUE" || String(row.activo||"").trim().toUpperCase()==="1")) return;
         const clave = String(row.clave || "").trim();
         // Mapa de lo que hoy dice la app -> lo que tu pongas en el Sheet
         const mapa = {
@@ -2612,33 +2612,49 @@ function conectaAplicarDatosLIVE(data) {
       });
     }
     // 2. PROMOS: si cambias titulo/descripcion en Sheet, se refleja
+    function conectaActivoEsSI(v){
+      const s = String(v == null ? "" : v).trim().toUpperCase();
+      return s === "SI" || s === "SÍ" || s === "TRUE" || s === "1" || s === "ACTIVO" || s === "YES";
+    }
+    // Chismoso: muestra cuantos datos si llegaron del Sheet
+    let debug = document.getElementById("conecta-debug-live");
+    if (!debug) {
+      debug = document.createElement("div");
+      debug.id = "conecta-debug-live";
+      debug.style.cssText = "position:fixed;top:36px;left:8px;z-index:99999;background:#0f0f12;color:#7beaff;padding:6px 10px;border-radius:999px;font-size:11px;font-weight:700;font-family:system-ui;border:1px solid #333";
+      document.body.appendChild(debug);
+    }
+    const nPromos = Array.isArray(data.promos) ? data.promos.length : 0;
+    const nPromosActivas = Array.isArray(data.promos) ? data.promos.filter(x => conectaActivoEsSI(x.activo)).length : 0;
+    debug.textContent = "LIVE leído: promos " + nPromos + " | activas " + nPromosActivas + " | textos " + (Array.isArray(data.textos)?data.textos.length:0);
     if (Array.isArray(data.promos)) {
       data.promos.forEach(p => {
-        if (String(p.activo).toUpperCase() !== "SI") return;
-        // Ejemplo: tu promo "Noche Banda 2x1" - si en Sheet le cambias titulo, aqui se pinta
+        if (!conectaActivoEsSI(p.activo)) return;
         if (p.titulo) {
-          // No borramos la promo vieja, solo agregamos un banner si no existe
           let banner = document.getElementById("conecta-promo-live");
           if (!banner) {
             banner = document.createElement("div");
             banner.id = "conecta-promo-live";
-            banner.style.cssText = "margin:12px;padding:14px;border-radius:16px;background:#e11d48;color:#fff;font-family:system-ui";
-            const titulo = document.createElement("div");
-            titulo.style.cssText = "font-weight:800;font-size:16px";
-            titulo.textContent = String(p.titulo);
-            const desc = document.createElement("div");
-            desc.style.cssText = "font-size:13px;opacity:.95;margin-top:4px";
-            desc.textContent = String(p.descripcion || "");
+            // FIJO arriba, fuera de React, para que React no lo borre
+            banner.style.cssText = "position:fixed;top:60px;left:12px;right:12px;z-index:99998;padding:14px;border-radius:16px;background:#e11d48;color:#fff;font-family:system-ui;box-shadow:0 8px 24px rgba(0,0,0,.4)";
             const etiqueta = document.createElement("div");
-            etiqueta.style.cssText = "font-size:11px;letter-spacing:1px;opacity:.85;margin-bottom:4px";
-            etiqueta.textContent = String(p.etiqueta || p.dias || "");
+            etiqueta.id = "conecta-promo-etiqueta";
+            etiqueta.style.cssText = "font-size:11px;letter-spacing:1px;opacity:.9;margin-bottom:4px";
+            const titulo = document.createElement("div");
+            titulo.id = "conecta-promo-titulo";
+            titulo.style.cssText = "font-weight:800;font-size:16px";
+            const desc = document.createElement("div");
+            desc.id = "conecta-promo-desc";
+            desc.style.cssText = "font-size:13px;opacity:.95;margin-top:4px";
             banner.appendChild(etiqueta); banner.appendChild(titulo); banner.appendChild(desc);
-            // Lo ponemos al inicio del contenido, sin borrar tu promo original
-            const main = document.querySelector("main") || document.body;
-            main.insertBefore(banner, main.firstChild);
-          } else {
-            banner.querySelector("div:nth-child(2)").textContent = String(p.titulo);
+            document.body.appendChild(banner);
           }
+          const et = document.getElementById("conecta-promo-etiqueta");
+          const ti = document.getElementById("conecta-promo-titulo");
+          const de = document.getElementById("conecta-promo-desc");
+          if (et) et.textContent = String(p.etiqueta || p.dias || "PROMO LIVE");
+          if (ti) ti.textContent = String(p.titulo);
+          if (de) de.textContent = String(p.descripcion || p.dias || "");
         }
       });
     }
