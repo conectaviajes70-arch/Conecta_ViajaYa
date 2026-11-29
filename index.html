@@ -2482,6 +2482,15 @@ input[type="range"]{
   }
 }
 </style>
+
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0f0f12">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Conecta">
+  <link rel="apple-touch-icon" href="./icon-512.png">
+  <link rel="icon" type="image/png" href="./icon-512.png">
 </head>
 <body>
   <div id="root"></div>
@@ -2506,7 +2515,7 @@ const sugerencias = LUGARES.filter(lugar =>
 
 <!-- ===== CONECTA_LIVE - PUENTE A GOOGLE SHEETS - NO BORRA NADA DE LA APP, SOLO AGREGA CONEXION ===== -->
 <script>
-window.CONECTA_API_URL = "https://script.google.com/macros/s/AKfycbx3P49nNkGXI3SZDz430g_6NDeCSdNF47ymStht1Vlcv38AMEGAr5rETfdsT9TB3R3Lgg/exec";
+window.CONECTA_API_URL = "PEGA_AQUI_TU_URL_QUE_TERMINA_EN_/exec";
 window.CONECTA_LIVE_DATA = null;
 window.CONECTA_MODO = "DEMO";
 
@@ -2558,6 +2567,103 @@ async function conectaActualizarReserva(id, estado, conductor_id) {
 document.addEventListener("DOMContentLoaded", () => { conectaCargarDatos(); });
 </script>
 <!-- ===== FIN PUENTE CONECTA_LIVE ===== -->
+
+<script>
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", function(){ navigator.serviceWorker.register("./sw.js").catch(function(e){ console.log("SW fallo:", e); }); });
+}
+</script>
+
+<!-- ===== CONECTA_LIVE - PINTAR TEXTOS DESDE SHEET - NO TOCA DISENO NI FUNCIONES ===== -->
+<script>
+function conectaReemplazarTextoEnPantalla(buscar, reemplazo) {
+  if (!buscar || !reemplazo || buscar === reemplazo) return;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+  const nodos = [];
+  while (walker.nextNode()) nodos.push(walker.currentNode);
+  nodos.forEach(n => {
+    if (n.nodeValue && n.nodeValue.includes(buscar)) n.nodeValue = n.nodeValue.split(buscar).join(reemplazo);
+  });
+}
+function conectaAplicarDatosLIVE(data) {
+  if (!data) return;
+  try {
+    // 1. TEXTOS_APP: clave -> titulo / texto
+    // En tu Sheet Textos_App tienes: clave | titulo | texto | activo
+    // Solo pinta los que tienen activo = SI
+    if (Array.isArray(data.textos)) {
+      data.textos.forEach(row => {
+        if (String(row.activo).toUpperCase() !== "SI") return;
+        const clave = String(row.clave || "").trim();
+        // Mapa de lo que hoy dice la app -> lo que tu pongas en el Sheet
+        const mapa = {
+          "quienes_somos": ["Quiénes somos", "Quienes somos"],
+          "bienvenido_usuario": ["Bienvenido"],
+          "bienvenido_tablet": ["Bienvenido"],
+          "aviso_registro": ["Regístrate", "Registrate"]
+        };
+        const buscarLista = mapa[clave] || [];
+        // Si pusiste un titulo nuevo, reemplaza el titulo viejo que se parezca
+        // Y si pusiste texto nuevo, lo usamos como reemplazo del primer parrafo parecido - por eso mejor usa claves exactas
+        if (row.titulo && buscarLista.length) {
+          // Solo reemplaza si el titulo del Sheet es diferente al de la app
+          buscarLista.forEach(b => conectaReemplazarTextoEnPantalla(b, String(row.titulo)));
+        }
+      });
+    }
+    // 2. PROMOS: si cambias titulo/descripcion en Sheet, se refleja
+    if (Array.isArray(data.promos)) {
+      data.promos.forEach(p => {
+        if (String(p.activo).toUpperCase() !== "SI") return;
+        // Ejemplo: tu promo "Noche Banda 2x1" - si en Sheet le cambias titulo, aqui se pinta
+        if (p.titulo) {
+          // No borramos la promo vieja, solo agregamos un banner si no existe
+          let banner = document.getElementById("conecta-promo-live");
+          if (!banner) {
+            banner = document.createElement("div");
+            banner.id = "conecta-promo-live";
+            banner.style.cssText = "margin:12px;padding:14px;border-radius:16px;background:#e11d48;color:#fff;font-family:system-ui";
+            const titulo = document.createElement("div");
+            titulo.style.cssText = "font-weight:800;font-size:16px";
+            titulo.textContent = String(p.titulo);
+            const desc = document.createElement("div");
+            desc.style.cssText = "font-size:13px;opacity:.95;margin-top:4px";
+            desc.textContent = String(p.descripcion || "");
+            const etiqueta = document.createElement("div");
+            etiqueta.style.cssText = "font-size:11px;letter-spacing:1px;opacity:.85;margin-bottom:4px";
+            etiqueta.textContent = String(p.etiqueta || p.dias || "");
+            banner.appendChild(etiqueta); banner.appendChild(titulo); banner.appendChild(desc);
+            // Lo ponemos al inicio del contenido, sin borrar tu promo original
+            const main = document.querySelector("main") || document.body;
+            main.insertBefore(banner, main.firstChild);
+          } else {
+            banner.querySelector("div:nth-child(2)").textContent = String(p.titulo);
+          }
+        }
+      });
+    }
+    // 3. SERVICIOS / MUSICA: se guardan para que los veas en consola y los uses
+    console.log("Conecta LIVE - Servicios desde Sheet:", data.servicios);
+    console.log("Conecta LIVE - Musica desde Sheet:", data.musica);
+    console.log("Conecta LIVE - Textos desde Sheet:", data.textos);
+    console.log("Conecta LIVE - Config Tablet:", data.config_tablet);
+  } catch(e){ console.log("Pintar LIVE:", e); }
+}
+window.addEventListener("conecta-live-listo", (e) => conectaAplicarDatosLIVE(e.detail));
+// Boton flotante para actualizar sin cerrar la app
+(function(){
+  if (document.getElementById("conecta-actualizar")) return;
+  const btn = document.createElement("button");
+  btn.id = "conecta-actualizar";
+  btn.textContent = "↻ Actualizar datos";
+  btn.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:99999;background:#0f0f12;color:#fff;border:1px solid #333;padding:10px 14px;border-radius:999px;font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.3);font-family:system-ui";
+  btn.onclick = async () => { btn.textContent = "Actualizando..."; await conectaCargarDatos(); const d = window.CONECTA_LIVE_DATA; if(d) conectaAplicarDatosLIVE(d); btn.textContent = "✓ Actualizado"; setTimeout(()=>btn.textContent="↻ Actualizar datos",2000); };
+  document.body.appendChild(btn);
+})();
+</script>
+<!-- ===== FIN PINTAR TEXTOS ===== -->
 </body>
+
+
 
 </html>
